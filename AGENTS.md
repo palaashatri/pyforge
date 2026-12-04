@@ -4,20 +4,25 @@ PyForge Studio is a single-process Python desktop app for local image generation
 
 (This file replaces the old `CLAUDE.md`; Claude Code, Codex and Cursor all read `AGENTS.md`.)
 
-## Current state (2026-10-20)
+## Current state (2026-12-04)
 
 What the UI actually exposes:
 
 | Page | Backend call | State |
 |---|---|---|
-| Text to Image | `generate_txt2img()` | Works for SD 1.5 and SDXL checkpoints |
+| Text to Image | `generate_txt2img()` | Works for SD 1.5 and SDXL checkpoints. Checkpoints whose model ID contains `flux` load through `FluxPipeline` (own loader, `_load_flux`); unverified |
 | Image to Image (+ upscale) | `generate_img2img()`, `generate_upscale()` | Works; upscale uses Real-ESRGAN if installed, else latent fallback |
+| Inpainting | `generate_inpaint()` | Page wired: the image is drawn on the canvas, the brush maps onto source pixels, the mask is snapshotted before the worker starts. SD 1.5 models only: the menu hides Flux/SDXL and the backend refuses them before loading. Not yet run against a real model |
+| ControlNet | `generate_controlnet()` | Page wired. The backend does no preprocessing, so the user supplies the control map for the chosen type. SD 1.5 models only (same filter and backend guard). Not yet run against a real model |
 | Models | `list_models()`, `download_model()`, `delete_model()`, `fetch_model_size()` | Works |
 | Settings | `config.update()` | Works |
 
-Not reachable from the UI, despite README claims: **inpainting** (`generate_inpaint()` exists in `app/core/pipelines.py`, no page) and **ControlNet** (`generate_controlnet()` exists, no page). **Flux** models are detected by name in `manager.py`, but `_load_txt2img` only tries the SDXL and SD 1.5 pipelines, so Flux generation fails.
-
-There are no automated tests and no CI. PyInstaller specs exist in `packaging/{windows,macos,linux}/pyforge.spec` but no packaged build has been verified.
+Tests and CI exist: `pytest` covers `core/` (paths, config, registry), the headless
+page logic in `app/ui/page_logic.py`, and pipeline dispatch with stand-in
+torch/diffusers; GitHub Actions runs it on every push. No test loads a model or
+runs a generation. PyInstaller specs exist in
+`packaging/{windows,macos,linux}/pyforge.spec` but no packaged build has been
+verified.
 
 ## Commands
 
@@ -30,13 +35,18 @@ bash setup_linux.sh      # Linux: also checks python3-tk and picks CPU/CUDA/ARM6
 bash run_pyforge.sh      # or: .venv/bin/python run.py
 
 # manual
-pip install -r app/requirements.txt
+pip install -r app/requirements.txt -r app/requirements-dev.txt   # the dev file adds pytest and huggingface_hub
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121   # pick your CUDA/CPU build
 pip install diffusers transformers huggingface_hub accelerate                       # optional: xformers realesrgan basicsr
+python -m pytest tests/ -q                 # headless unit tests, no model or PyTorch needed
 python run.py
 
-python -m compileall -q app run.py      # cheapest smoke check until tests exist
+python -m compileall -q app run.py        # byte-compile smoke check
 ```
+
+The pages import Tk, so they are not imported by the test suite. After changing
+a page, run the app through that page; `tests/test_page_widgets.py` only guards
+against the page overriding `CTkFrame` internals.
 
 ## Layout
 
@@ -48,6 +58,10 @@ app/core/                 all AI/data logic — must not import from app/ui
   manager.py              HF catalogue/download/registry, list/delete, size lookup
   config.py, paths.py, history.py, fonts.py
 app/ui/                   CTk window, sidebar, topbar, theme, components/, pages/
+  page_logic.py           headless logic behind the Inpainting/ControlNet pages: model choices
+                          (SD 1.5 only), mask geometry, mask snapshots, worker calls. Keep it free of Tk imports
+  pages/                  one CTkFrame subclass per page; widgets only
+tests/                    pytest suite (headless)
 packaging/                PyInstaller specs and per-OS notes
 ```
 
@@ -61,14 +75,16 @@ Data: models in `%LOCALAPPDATA%\PyForge\models` / `~/Library/Application Support
 4. UI colour constants are `(light, dark)` tuples (only the ACCENT constants are single strings).
 5. README and this file list only features a user can reach in the UI today. A backend function without a page is not a feature.
 6. Don't commit models, outputs, `.venv/` or `__pycache__/`.
+7. Pages subclass `CTkFrame`. Never define a method or `self._name` attribute that the parent already uses (`_draw`, `_canvas`, …): the page then fails to build or paints wrongly. `tests/test_page_widgets.py` checks every page against the installed `CTkFrame` source.
+8. Read everything a worker thread needs (model id, prompt, paths, selected type) on the UI thread and pass it as plain data; capture an error message inside its `except` block before handing it to `after()`.
 
 ## Suggested next tasks
 
-1. Add Inpainting and ControlNet pages (backends exist), or remove them from the README.
-2. Implement Flux via `diffusers.FluxPipeline` with its own loader, or drop the Flux claim.
-3. Add a cancel button: thread a `threading.Event` through `pipelines.py` (diffusers step callback).
-4. Add `pytest` tests for `core/` (config round-trip, history, model registry, filename generation) and a GitHub Actions job running them plus `ruff check`.
-5. Verify the PyInstaller specs on each OS before calling packaging done.
+1. Run Inpainting, ControlNet and Flux against real models on real hardware and fix what surfaces.
+2. Add a cancel button: thread a `threading.Event` through `pipelines.py` (diffusers step callback).
+3. Add `ruff check` to CI. ruff's default rules currently report about 100 findings (blind `except`, import order, `Optional` annotations), so clean those up first.
+4. Verify the PyInstaller specs on each OS before calling packaging done.
+5. Offer inpainting and ControlNet for SDXL (`StableDiffusionXLInpaintPipeline`, `StableDiffusionXLControlNetPipeline`). Both pages are SD 1.5 only today.
 
 ## Git workflow
 

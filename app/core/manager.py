@@ -67,7 +67,9 @@ def _save_registry(reg: dict[str, dict]) -> None:
     _registry_path().write_text(json.dumps(reg, indent=2))
 
 
-def _detect_type(repo_id: str) -> str:
+def detect_type(repo_id: str) -> str:
+    """Model family guessed from the repository name (or the model id: the
+    same string with '/' replaced by '--')."""
     r = repo_id.lower()
     if "flux" in r:
         return "Flux"
@@ -76,6 +78,16 @@ def _detect_type(repo_id: str) -> str:
     if "stable-diffusion" in r or "sd" in r:
         return "SD1.5"
     return "unknown"
+
+
+def supports_sd15_pipelines(repo_id: str) -> bool:
+    """False for Flux and SDXL: `StableDiffusionInpaintPipeline` and
+    `StableDiffusionControlNetPipeline` can only build SD 1.5 checkpoints.
+
+    "unknown" stays eligible: most community SD 1.5 checkpoints are typed
+    that way because their repository name says nothing about the family.
+    """
+    return detect_type(repo_id) not in ("Flux", "SDXL")
 
 
 def _dir_size_bytes(path: Path) -> int:
@@ -246,7 +258,7 @@ def download_model(
         model_id=model_id,
         repo_id=repo_id,
         alias=alias or repo_id.split("/")[-1],
-        type=_detect_type(repo_id),
+        type=detect_type(repo_id),
         size_gb=_dir_size_gb(dest),
     )
 

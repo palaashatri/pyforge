@@ -15,7 +15,7 @@ from typing import Optional
 
 from PIL import Image
 
-from .manager import get_model_path
+from .manager import detect_type, get_model_path, supports_sd15_pipelines
 from .paths import next_output_path
 from .config import config
 
@@ -44,7 +44,32 @@ def _dtype():
 _cache: dict[str, object] = {}
 
 
+def _is_flux(model_id: str) -> bool:
+    return "flux" in model_id.lower()
+
+
+def _load_flux(model_id: str):
+    """Flux gets its own loader: it is distributed in bfloat16 and does not take
+    the SD 1.5 / SDXL tweaks."""
+    key = f"flux:{model_id}"
+    if key not in _cache:
+        import torch
+        from diffusers import FluxPipeline
+        path = get_model_path(model_id)
+        # Flux is distributed in bfloat16; stay in float32 wherever bfloat16 is
+        # not accelerated rather than fall back to float16.
+        on_cuda = _device() == "cuda"
+        dtype = torch.bfloat16 if on_cuda and torch.cuda.is_bf16_supported() else torch.float32
+        pipe = FluxPipeline.from_pretrained(str(path), torch_dtype=dtype)
+        pipe = pipe.to(_device())
+        _cache[key] = pipe
+        logger.info("Loaded Flux pipeline for %s on %s", model_id, _device())
+    return _cache[key]
+
+
 def _load_txt2img(model_id: str):
+    if _is_flux(model_id):
+        return _load_flux(model_id)
     key = f"txt2img:{model_id}"
     if key not in _cache:
         from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline
@@ -101,6 +126,16 @@ def _load_inpaint(model_id: str):
             pipe.enable_xformers_memory_efficient_attention()
         _cache[key] = pipe
     return _cache[key]
+
+
+def _require_sd15(model_id: str, feature: str) -> None:
+    """Refuse Flux and SDXL before a pipeline is loaded or a ControlNet is
+    downloaded: the inpaint/ControlNet loaders only build SD 1.5 pipelines."""
+    if not supports_sd15_pipelines(model_id):
+        raise ValueError(
+            f"{feature} needs an SD 1.5 model, but '{model_id}' looks like "
+            f"{detect_type(model_id)}"
+        )
 
 
 def _seed_generator(seed: int):
@@ -185,7 +220,8 @@ def generate_inpaint(
     cfg_scale: float = 7.5,
     seed: int = -1,
 ) -> list[str]:
-    pipe     = _load_inpaint(model_id)
+    _require_sd15(model_id, "Inpainting")
+    # Read and validate the inputs before loading a multi-gigabyte pipeline.
     init_img = Image.open(input_image_path).convert("RGB")
 
     if mask_data_url:
@@ -196,7 +232,8 @@ def generate_inpaint(
     else:
         raise ValueError("Either mask_data_url or mask_image_path required")
 
-    gen    = _seed_generator(seed)
+    pipe    = _load_inpaint(model_id)
+    gen     = _seed_generator(seed)
     result = pipe(
         prompt=prompt,
         image=init_img,
@@ -257,6 +294,7 @@ def generate_controlnet(
     cfg_scale: float = 7.5,
     seed: int = -1,
 ) -> list[str]:
+    _require_sd15(model_id, "ControlNet")
     from diffusers import ControlNetModel, StableDiffusionControlNetPipeline
 
     cn_key = f"controlnet:{controlnet_type}"
