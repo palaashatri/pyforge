@@ -84,6 +84,7 @@ Data: models in `%LOCALAPPDATA%\PyForge\models` / `~/Library/Application Support
 2. Add a cancel button: thread a `threading.Event` through `pipelines.py` (diffusers step callback).
 3. Add `ruff check` to CI. ruff's default rules currently report about 100 findings (blind `except`, import order, `Optional` annotations), so clean those up first.
 4. Verify the PyInstaller specs on each OS before calling packaging done.
+5. Offer inpainting and ControlNet for SDXL (`StableDiffusionXLInpaintPipeline`, `StableDiffusionXLControlNetPipeline`). Both pages are SD 1.5 only today.
 
 ## Git workflow
 
