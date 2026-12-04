@@ -1,1 +1,4 @@
 pytest
+# app/core/manager.py imports huggingface_hub unconditionally, so any test that
+# reaches the model registry or the pipelines needs it installed.
+huggingface_hub

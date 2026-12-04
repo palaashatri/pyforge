@@ -44,20 +44,40 @@ def _dtype():
 _cache: dict[str, object] = {}
 
 
+def _is_flux(model_id: str) -> bool:
+    return "flux" in model_id.lower()
+
+
+def _load_flux(model_id: str):
+    """Flux gets its own loader: it is distributed in bfloat16 and does not take
+    the SD 1.5 / SDXL tweaks."""
+    key = f"flux:{model_id}"
+    if key not in _cache:
+        import torch
+        from diffusers import FluxPipeline
+        path = get_model_path(model_id)
+        # Flux is distributed in bfloat16; stay in float32 wherever bfloat16 is
+        # not accelerated rather than fall back to float16.
+        on_cuda = _device() == "cuda"
+        dtype = torch.bfloat16 if on_cuda and torch.cuda.is_bf16_supported() else torch.float32
+        pipe = FluxPipeline.from_pretrained(str(path), torch_dtype=dtype)
+        pipe = pipe.to(_device())
+        _cache[key] = pipe
+        logger.info("Loaded Flux pipeline for %s on %s", model_id, _device())
+    return _cache[key]
+
+
 def _load_txt2img(model_id: str):
+    if _is_flux(model_id):
+        return _load_flux(model_id)
     key = f"txt2img:{model_id}"
     if key not in _cache:
         from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline
         path = get_model_path(model_id)
         try:
-            # Flux models
-            if "flux" in model_id.lower():
-                from diffusers import FluxPipeline
-                pipe = FluxPipeline.from_pretrained(str(path), torch_dtype=_dtype())
-            else:
-                pipe = StableDiffusionXLPipeline.from_pretrained(
-                    str(path), torch_dtype=_dtype(), use_safetensors=True
-                )
+            pipe = StableDiffusionXLPipeline.from_pretrained(
+                str(path), torch_dtype=_dtype(), use_safetensors=True
+            )
         except Exception:
             pipe = StableDiffusionPipeline.from_pretrained(
                 str(path), torch_dtype=_dtype(), use_safetensors=True
@@ -190,7 +210,7 @@ def generate_inpaint(
     cfg_scale: float = 7.5,
     seed: int = -1,
 ) -> list[str]:
-    pipe     = _load_inpaint(model_id)
+    # Read and validate the inputs before loading a multi-gigabyte pipeline.
     init_img = Image.open(input_image_path).convert("RGB")
 
     if mask_data_url:
@@ -201,7 +221,8 @@ def generate_inpaint(
     else:
         raise ValueError("Either mask_data_url or mask_image_path required")
 
-    gen    = _seed_generator(seed)
+    pipe    = _load_inpaint(model_id)
+    gen     = _seed_generator(seed)
     result = pipe(
         prompt=prompt,
         image=init_img,

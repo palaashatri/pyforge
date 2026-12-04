@@ -1,13 +1,19 @@
 name: Test
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Later steps install and run dependency code; do not leave the Git
+          # credential in the checkout's .git/config for it to read.
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install -r app/requirements.txt pytest
-      - run: python -m pytest tests/ -q --tb=no || true
+      - run: pip install -r app/requirements.txt -r app/requirements-dev.txt
+      - run: python -m pytest tests/ -q
       - run: python -m compileall -q app run.py
