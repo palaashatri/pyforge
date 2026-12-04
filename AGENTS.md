@@ -12,8 +12,8 @@ What the UI actually exposes:
 |---|---|---|
 | Text to Image | `generate_txt2img()` | Works for SD 1.5 and SDXL checkpoints. Checkpoints whose model ID contains `flux` load through `FluxPipeline` (own loader, `_load_flux`); unverified |
 | Image to Image (+ upscale) | `generate_img2img()`, `generate_upscale()` | Works; upscale uses Real-ESRGAN if installed, else latent fallback |
-| Inpainting | `generate_inpaint()` | Page wired: the image is drawn on the canvas, the brush maps onto source pixels, the mask is snapshotted before the worker starts. Not yet run against a real model |
-| ControlNet | `generate_controlnet()` | Page wired. The backend does no preprocessing, so the user supplies the control map for the chosen type. Not yet run against a real model |
+| Inpainting | `generate_inpaint()` | Page wired: the image is drawn on the canvas, the brush maps onto source pixels, the mask is snapshotted before the worker starts. SD 1.5 models only: the menu hides Flux/SDXL and the backend refuses them before loading. Not yet run against a real model |
+| ControlNet | `generate_controlnet()` | Page wired. The backend does no preprocessing, so the user supplies the control map for the chosen type. SD 1.5 models only (same filter and backend guard). Not yet run against a real model |
 | Models | `list_models()`, `download_model()`, `delete_model()`, `fetch_model_size()` | Works |
 | Settings | `config.update()` | Works |
 
@@ -58,8 +58,8 @@ app/core/                 all AI/data logic — must not import from app/ui
   manager.py              HF catalogue/download/registry, list/delete, size lookup
   config.py, paths.py, history.py, fonts.py
 app/ui/                   CTk window, sidebar, topbar, theme, components/, pages/
-  page_logic.py           headless logic behind the Inpainting/ControlNet pages: model choices,
-                          mask geometry, mask snapshots, worker calls. Keep it free of Tk imports
+  page_logic.py           headless logic behind the Inpainting/ControlNet pages: model choices
+                          (SD 1.5 only), mask geometry, mask snapshots, worker calls. Keep it free of Tk imports
   pages/                  one CTkFrame subclass per page; widgets only
 tests/                    pytest suite (headless)
 packaging/                PyInstaller specs and per-OS notes

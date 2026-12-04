@@ -11,8 +11,8 @@ from tkinter import filedialog
 from ..theme import *
 from ..components.image_gallery import ImageGallery
 from ..page_logic import (
-    CONTROLNET_TYPES, NO_MODELS, ModelChoices, call_and_report, model_choices,
-    run_controlnet, ControlNetRequest,
+    CONTROLNET_TYPES, NO_MODELS, ModelChoices, call_and_report,
+    run_controlnet, sd15_choices, ControlNetRequest,
 )
 from ...core.manager import list_models
 from ...core.history import load_history, add_to_history
@@ -43,8 +43,8 @@ class ControlNetPage(ctk.CTkFrame):
         ctk.CTkLabel(left, text="ControlNet", font=F_MD_B, text_color=TEXT).grid(
             row=0, column=0, padx=14, pady=(14, 8), sticky="w")
 
-        ctk.CTkLabel(left, text="Model", font=F_SM_B, text_color=TEXT_SEC).grid(
-            row=1, column=0, padx=14, pady=(8, 2), sticky="w")
+        ctk.CTkLabel(left, text="Model (SD 1.5 only: Flux and SDXL have no ControlNet here)",
+                     font=F_SM_B, text_color=TEXT_SEC).grid(row=1, column=0, padx=14, pady=(8, 2), sticky="w")
         self._model_var = ctk.StringVar()
         self._model_menu = ctk.CTkOptionMenu(left, variable=self._model_var, values=["Loading…"])
         self._model_menu.grid(row=2, column=0, padx=14, pady=(0, 8), sticky="ew")
@@ -138,7 +138,7 @@ class ControlNetPage(ctk.CTkFrame):
     def _load_models(self):
         def _run():
             try:
-                choices = model_choices(list_models())
+                choices = sd15_choices(list_models())
             except Exception as exc:
                 message = str(exc) or type(exc).__name__
                 self.after(0, lambda: self._on_models_error(message))

@@ -11,8 +11,8 @@ from tkinter import filedialog
 from ..theme import *
 from ..components.image_gallery import ImageGallery
 from ..page_logic import (
-    NO_MODELS, ModelChoices, call_and_report, contains, fit_rect, model_choices,
-    paint_stroke, run_inpaint, snapshot_mask, InpaintRequest,
+    NO_MODELS, ModelChoices, call_and_report, contains, fit_rect,
+    paint_stroke, run_inpaint, sd15_choices, snapshot_mask, InpaintRequest,
 )
 from ...core.manager import list_models
 from ...core.history import load_history, add_to_history
@@ -32,6 +32,7 @@ class InpaintPage(ctk.CTkFrame):
         self._image = None            # source image, RGB
         self._mask = None             # source-resolution "L" mask: 255 = regenerate
         self._rect = None             # where the image is drawn on the canvas
+        self._scaled = None           # (rect, RGBA image scaled to it); LANCZOS is the slow part
         self._choices = ModelChoices((), {})
         self._drawing = False
         self._photo_ref = None
@@ -53,8 +54,8 @@ class InpaintPage(ctk.CTkFrame):
             row=0, column=0, padx=14, pady=(14, 8), sticky="w")
 
         # Model selector
-        ctk.CTkLabel(left, text="Model", font=F_SM_B, text_color=TEXT_SEC).grid(
-            row=1, column=0, padx=14, pady=(8, 2), sticky="w")
+        ctk.CTkLabel(left, text="Model (SD 1.5 only: Flux and SDXL cannot inpaint here)",
+                     font=F_SM_B, text_color=TEXT_SEC).grid(row=1, column=0, padx=14, pady=(8, 2), sticky="w")
         self._model_var = ctk.StringVar()
         self._model_menu = ctk.CTkOptionMenu(left, variable=self._model_var, values=["Loading…"])
         self._model_menu.grid(row=2, column=0, padx=14, pady=(0, 8), sticky="ew")
@@ -121,8 +122,12 @@ class InpaintPage(ctk.CTkFrame):
         self._input_path = path
         self._image = image
         self._mask = Image.new("L", image.size, 0)
+        self._scaled = None
         self._clear_btn.configure(state="normal")
         self._overlay.grid_remove()
+        # A second image of the same size fits the same rect, and _relayout
+        # only redraws when the rect changes: start from no rect.
+        self._rect = None
         self._relayout()
 
     def _clear_mask(self):
@@ -148,12 +153,19 @@ class InpaintPage(ctk.CTkFrame):
         self._paint_canvas.delete("all")
         rect = self._rect
         size = (max(1, round(rect.width)), max(1, round(rect.height)))
-        shown = self._image.resize(size, Image.LANCZOS).convert("RGBA")
+        shown = self._scaled_base(rect, size)
         tint = Image.new("RGBA", size, MASK_TINT[:3] + (0,))
         alpha = self._mask.resize(size, Image.NEAREST)
         tint.putalpha(alpha.point(lambda v: v * MASK_TINT[3] // 255))
         self._photo_ref = ImageTk.PhotoImage(Image.alpha_composite(shown, tint))
         self._paint_canvas.create_image(rect.x0, rect.y0, anchor="nw", image=self._photo_ref)
+
+    def _scaled_base(self, rect, size):
+        """The image scaled to the rect, built once per image and rect: this
+        runs after every stroke, and the resize is the slow part."""
+        if self._scaled is None or self._scaled[0] != rect:
+            self._scaled = (rect, self._image.resize(size, Image.LANCZOS).convert("RGBA"))
+        return self._scaled[1]
 
     def _on_press(self, event):
         if self._mask is None or not contains(self._rect, event.x, event.y):
@@ -232,7 +244,7 @@ class InpaintPage(ctk.CTkFrame):
     def _load_models(self):
         def _run():
             try:
-                choices = model_choices(list_models())
+                choices = sd15_choices(list_models())
             except Exception as exc:
                 message = str(exc) or type(exc).__name__
                 self.after(0, lambda: self._on_models_error(message))

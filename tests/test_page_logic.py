@@ -11,9 +11,9 @@ from PIL import Image, ImageDraw
 
 from app.core.manager import ModelInfo
 from app.ui.page_logic import (
-    CONTROLNET_TYPES, ControlNetRequest, InpaintRequest, call_and_report, canvas_to_image,
-    fit_rect, model_choices, paint_stroke, remove_snapshot, run_controlnet, run_inpaint,
-    snapshot_mask,
+    CONTROLNET_TYPES, NO_SD15_MODELS, ControlNetRequest, InpaintRequest, call_and_report,
+    canvas_to_image, fit_rect, model_choices, paint_stroke, remove_snapshot, run_controlnet,
+    run_inpaint, sd15_choices, snapshot_mask,
 )
 
 
@@ -47,6 +47,35 @@ def test_model_choices_keep_duplicate_aliases_apart():
 
 def test_model_choices_with_no_models_installed():
     assert model_choices([]).labels == ()
+
+
+def test_inpaint_and_controlnet_only_offer_models_their_sd15_pipelines_can_build():
+    models = [
+        ModelInfo("sd15", "runwayml/stable-diffusion-v1-5", "SD 1.5", "SD1.5", 4.0),
+        ModelInfo("sdxl", "stabilityai/stable-diffusion-xl-base-1.0", "SDXL", "SDXL", 6.9),
+        ModelInfo("flux-dev", "black-forest-labs/FLUX.1-dev", "Flux", "Flux", 23.8),
+        ModelInfo("lykon--dreamshaper-8", "lykon/dreamshaper-8", None, "unknown", 2.0),
+    ]
+
+    choices = sd15_choices(models)
+
+    # Flux and SDXL need pipeline classes these pages do not have; a community
+    # checkpoint typed "unknown" is usually SD 1.5 and stays selectable.
+    assert choices.labels == ("SD 1.5", "lykon/dreamshaper-8")
+    assert choices.model_id_for("lykon/dreamshaper-8") == "lykon--dreamshaper-8"
+
+
+def test_inpaint_menu_says_why_it_is_empty_when_only_other_families_are_installed():
+    only_sdxl = [ModelInfo("sdxl", "stabilityai/stable-diffusion-xl-base-1.0", "SDXL", "SDXL", 6.9)]
+
+    choices = sd15_choices(only_sdxl)
+
+    assert choices.labels == (NO_SD15_MODELS,)
+    assert choices.model_id_for(NO_SD15_MODELS) is None      # nothing to generate with
+
+
+def test_nothing_installed_keeps_the_plain_no_models_label():
+    assert sd15_choices([]).labels == ()
 
 
 # ── display geometry ─────────────────────────────────────────────────────────

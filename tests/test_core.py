@@ -58,7 +58,7 @@ def test_config_defaults_for_a_fresh_install():
     assert fresh.custom_font == ""
 
 
-def test_unreadable_config_file_falls_back_to_defaults(tmp_path):
+def test_unreadable_config_file_falls_back_to_defaults(tmp_path, fake_home):
     file = tmp_path / "config.json"
     file.write_text("{not json")
     broken = config.Config()
@@ -104,3 +104,16 @@ def test_list_models_skips_entries_whose_directory_is_gone(fake_home):
     registry.write_text(json.dumps(entries))
 
     assert [m.model_id for m in manager.list_models()] == ["sd15"]
+
+
+@pytest.mark.parametrize("repo_id, family, sd15", [
+    ("runwayml/stable-diffusion-v1-5", "SD1.5", True),
+    ("stabilityai/stable-diffusion-xl-base-1.0", "SDXL", False),
+    ("black-forest-labs/FLUX.1-dev", "Flux", False),
+    ("lykon/dreamshaper-8", "unknown", True),
+])
+def test_model_family_comes_from_the_name_and_is_the_same_for_repo_and_model_id(repo_id, family, sd15):
+    model_id = repo_id.replace("/", "--")                     # as download_model names the directory
+
+    assert manager.detect_type(repo_id) == manager.detect_type(model_id) == family
+    assert manager.supports_sd15_pipelines(repo_id) is manager.supports_sd15_pipelines(model_id) is sd15

@@ -176,3 +176,24 @@ def test_generate_controlnet_loads_the_matching_controlnet(fake_ai, monkeypatch,
 
     assert _loaded(fake_ai.calls) == ["ControlNetModel", "StableDiffusionControlNetPipeline"]
     assert fake_ai.calls[0][2] == "lllyasviel/sd-controlnet-depth"
+
+
+@pytest.mark.parametrize("model_id", [
+    "flux-dev", "black-forest-labs--FLUX.1-schnell",
+    "stabilityai--stable-diffusion-xl-base-1.0", "sdxl-turbo",
+])
+def test_inpaint_refuses_flux_and_sdxl_before_loading_anything(fake_ai, images, model_id):
+    source, mask = images
+
+    with pytest.raises(ValueError, match="Inpainting needs an SD 1.5 model"):
+        pipelines.generate_inpaint(model_id, "a cat", str(source), mask_image_path=str(mask))
+    assert fake_ai.calls == []
+
+
+@pytest.mark.parametrize("model_id", ["flux-dev", "stabilityai--stable-diffusion-xl-base-1.0"])
+def test_controlnet_refuses_flux_and_sdxl_before_downloading_a_controlnet(fake_ai, images, model_id):
+    source, _ = images
+
+    with pytest.raises(ValueError, match="ControlNet needs an SD 1.5 model"):
+        pipelines.generate_controlnet(model_id, "a cat", str(source))
+    assert fake_ai.calls == []

@@ -15,7 +15,7 @@ from typing import Optional
 
 from PIL import Image
 
-from .manager import get_model_path
+from .manager import detect_type, get_model_path, supports_sd15_pipelines
 from .paths import next_output_path
 from .config import config
 
@@ -128,6 +128,16 @@ def _load_inpaint(model_id: str):
     return _cache[key]
 
 
+def _require_sd15(model_id: str, feature: str) -> None:
+    """Refuse Flux and SDXL before a pipeline is loaded or a ControlNet is
+    downloaded: the inpaint/ControlNet loaders only build SD 1.5 pipelines."""
+    if not supports_sd15_pipelines(model_id):
+        raise ValueError(
+            f"{feature} needs an SD 1.5 model, but '{model_id}' looks like "
+            f"{detect_type(model_id)}"
+        )
+
+
 def _seed_generator(seed: int):
     import torch
     if seed == -1:
@@ -210,6 +220,7 @@ def generate_inpaint(
     cfg_scale: float = 7.5,
     seed: int = -1,
 ) -> list[str]:
+    _require_sd15(model_id, "Inpainting")
     # Read and validate the inputs before loading a multi-gigabyte pipeline.
     init_img = Image.open(input_image_path).convert("RGB")
 
@@ -283,6 +294,7 @@ def generate_controlnet(
     cfg_scale: float = 7.5,
     seed: int = -1,
 ) -> list[str]:
+    _require_sd15(model_id, "ControlNet")
     from diffusers import ControlNetModel, StableDiffusionControlNetPipeline
 
     cn_key = f"controlnet:{controlnet_type}"

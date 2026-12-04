@@ -6,15 +6,15 @@ A cross-platform desktop app for local AI image generation — built entirely in
 
 - **Text to Image** — SD 1.5 / SDXL checkpoints, full prompt + CFG + seed + batch controls
 - **Image to Image** — strength-controlled variations with live input preview
-- **Inpainting** — load an image, paint over the area to regenerate (the painted region is highlighted) and generate
-- **ControlNet** — guide generation with Canny, Depth, Pose, Scribble, Segmentation or Normal-map conditioning. Bring the preprocessed control image: PyForge does not extract edges, depth or poses from a photo
+- **Inpainting** — load an image, paint over the area to regenerate (the painted region is highlighted) and generate. SD 1.5 models only
+- **ControlNet** — guide generation with Canny, Depth, Pose, Scribble, Segmentation or Normal-map conditioning. Bring the preprocessed control image: PyForge does not extract edges, depth or poses from a photo. SD 1.5 models only
 - **Upscaler** — continuous 1×–8× scale via Real-ESRGAN or latent fallback, integrated into the Image to Image page
 - **Model Manager** — browse top HuggingFace text-to-image models sorted by downloads, one-click download with live progress bar, per-download cancel, and parallel downloads. Model sizes shown in the catalog.
 - **Settings** — device (CUDA / MPS / CPU), xFormers, image format, output directory, dark/light/system theme
 - **Developer font picker** — drop any `.ttf`/`.otf` into `.fonts/`, pick from a dropdown in Settings, restart to apply
 - **100% local** — all processing runs on your machine after the initial model download
 
-> **Experimental:** checkpoints whose model ID contains `flux` are loaded through `FluxPipeline` (bfloat16 on CUDA, float32 elsewhere). Inpainting, ControlNet and Flux are wired into the UI and their logic is unit-tested, but none of them has been run against a real model yet.
+> **Experimental:** checkpoints whose model ID contains `flux` are loaded through `FluxPipeline` (bfloat16 on CUDA, float32 elsewhere). Inpainting, ControlNet and Flux are wired into the UI and their logic is unit-tested, but none of them has been run against a real model yet. The Inpainting and ControlNet menus only offer SD 1.5 models: their pipelines cannot build Flux or SDXL checkpoints.
 
 ## Roadmap
 

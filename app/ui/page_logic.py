@@ -11,10 +11,11 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageDraw
 
-from ..core.manager import ModelInfo
+from ..core.manager import ModelInfo, supports_sd15_pipelines
 from ..core.pipelines import generate_controlnet, generate_inpaint
 
 NO_MODELS = "No models installed"
+NO_SD15_MODELS = "No SD 1.5 model installed: inpainting and ControlNet need one"
 
 CONTROLNET_TYPES = ("canny", "depth", "pose", "scribble", "segmentation", "normal map")
 
@@ -49,6 +50,17 @@ def model_choices(models: list[ModelInfo]) -> ModelChoices:
         labels.append(label)
         model_ids[label] = model.model_id
     return ModelChoices(tuple(labels), model_ids)
+
+
+def sd15_choices(models: list[ModelInfo]) -> ModelChoices:
+    """Menu for the inpaint/ControlNet pages: only models their SD 1.5
+    pipelines can build, and a label that says so when everything installed is
+    another family."""
+    usable = [m for m in models if supports_sd15_pipelines(m.repo_id or m.model_id)]
+    choices = model_choices(usable)
+    if not choices.labels and models:
+        return ModelChoices((NO_SD15_MODELS,), {})
+    return choices
 
 
 # ── Mask painting geometry ───────────────────────────────────────────────────
